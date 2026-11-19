@@ -25,7 +25,7 @@ class SpecificCommitScope(
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long? = null,
+    var id: Long? = null,
 
     @Column(nullable = false, length = 50)
     var name: String,
