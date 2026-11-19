@@ -143,4 +143,28 @@ class GlobalExceptionHandler {
         )
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse)
     }
+
+    // ── Spring Security exceptions ────────────────────────────────────────────
+
+    @ExceptionHandler(org.springframework.security.core.AuthenticationException::class)
+    fun handleAuthenticationException(
+        ex: org.springframework.security.core.AuthenticationException
+    ): ResponseEntity<ApiResponse<Unit>> {
+        val errorResponse = ApiResponse.error(
+            status = HttpStatus.UNAUTHORIZED.value(),
+            message = "Authentication required"
+        )
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorResponse)
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException::class)
+    fun handleAccessDeniedException(
+        ex: org.springframework.security.access.AccessDeniedException
+    ): ResponseEntity<ApiResponse<Unit>> {
+        val errorResponse = ApiResponse.error(
+            status = HttpStatus.FORBIDDEN.value(),
+            message = "Access denied"
+        )
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse)
+    }
 }

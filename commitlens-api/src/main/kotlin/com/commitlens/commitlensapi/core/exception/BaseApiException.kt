@@ -16,7 +16,7 @@ class ResourceNotFoundException(message: String) : BaseApiException(message, Htt
 class ResourceAlreadyExistsException(message: String) : BaseApiException(message, HttpStatus.CONFLICT)
 
 // ── 400 ──────────────────────────────────────────────────────────────────────
-// The caller supplied an unsupported Git provider identifier.
+// The caller supplied an unsupported request.
 class BadRequestException(message: String) : BaseApiException(message, HttpStatus.BAD_REQUEST)
 
 class UnsupportedProviderException(message: String) : BaseApiException(message, HttpStatus.BAD_REQUEST)
@@ -30,3 +30,11 @@ class EmptySearchQueryException(message: String = "Search query must not be blan
 
 // The requested feature is not supported by the selected Git provider.
 class ProviderCapabilityNotSupportedException(message: String) : BaseApiException(message, HttpStatus.BAD_REQUEST)
+
+// ── 401 ──────────────────────────────────────────────────────────────────────
+// The caller attempted to access a resource without valid credentials.
+class UnauthorizedException(message: String) : BaseApiException(message, HttpStatus.UNAUTHORIZED)
+
+// ── 403 ──────────────────────────────────────────────────────────────────────
+// The authenticated caller does not have permission to perform the requested action.
+class ForbiddenException(message: String) : BaseApiException(message, HttpStatus.FORBIDDEN)
