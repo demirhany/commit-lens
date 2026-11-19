@@ -1,8 +1,12 @@
 package com.commitlens.commitlensapi.user.internal.entity
 
 import com.commitlens.commitlensapi.core.model.base.BaseEntity
+import com.commitlens.commitlensapi.user.api.UserRole
+import com.commitlens.commitlensapi.user.api.UserStatus
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
@@ -24,11 +28,19 @@ class User(
     var displayName: String,
 
     @Column(nullable = false)
-    var role: String,
+    var passwordHash: String,
 
-    @Column(nullable = false)
-    var status: String,
+    @Column(nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
+    var role: UserRole,
+
+    @Column(nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
+    var status: UserStatus,
 
     @Column(name = "last_login_at")
     var lastLoginAt: Instant? = null,
+
+    @Column(nullable = false)
+    var deleted: Boolean = false,
 ) : BaseEntity()
