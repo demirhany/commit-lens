@@ -1,37 +1,124 @@
 package com.commitlens.commitlensapi.auth.internal.service
 
+import com.commitlens.commitlensapi.auth.api.CurrentUserProvider
+import com.commitlens.commitlensapi.auth.internal.dto.ChangePasswordRequest
 import com.commitlens.commitlensapi.auth.internal.dto.LoginRequest
+import com.commitlens.commitlensapi.auth.internal.dto.PasswordActivationRequest
 import com.commitlens.commitlensapi.auth.internal.security.UserPrincipal
+import com.commitlens.commitlensapi.core.exception.BadRequestException
 import com.commitlens.commitlensapi.core.exception.UnauthorizedException
 import com.commitlens.commitlensapi.user.api.UserApi
-import com.commitlens.commitlensapi.user.api.UserStatus
+import com.commitlens.commitlensapi.user.api.dto.PasswordActivationResult
+import com.commitlens.commitlensapi.user.api.dto.PasswordChangeResult
 import com.commitlens.commitlensapi.user.api.dto.UserDto
 import com.commitlens.commitlensapi.user.api.dto.UserLocalCredentialsDto
+import com.commitlens.commitlensapi.user.api.dto.UserNewPasswordActivationDto
+import com.commitlens.commitlensapi.user.api.dto.UserPasswordChangeDto
+import com.commitlens.commitlensapi.user.api.dto.VerificationLocalCredentialsResult
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler
 import org.springframework.security.web.context.SecurityContextRepository
 import org.springframework.stereotype.Service
 
 @Service
 class AuthService(
     private val userApi: UserApi,
-    private val securityContextRepository: SecurityContextRepository
+    private val securityContextRepository: SecurityContextRepository,
+    private val currentUserProvider: CurrentUserProvider
 ) {
     fun login(request: LoginRequest, httpRequest: HttpServletRequest, httpResponse: HttpServletResponse): UserDto {
-        val user = userApi.verifyLocalCredentials(
+        val verificationResult = userApi.verifyLocalCredentials(
             UserLocalCredentialsDto(
-                email = request.email,
-                password = request.password
+                email = request.email, password = request.password
             )
-        ) ?: throw UnauthorizedException("Invalid credentials")
+        )
 
-        if (user.status == UserStatus.ACTIVE) {
-            establishSession(user, httpRequest, httpResponse)
+        return when (verificationResult) {
+            is VerificationLocalCredentialsResult.Verified -> {
+                establishSession(verificationResult.user, httpRequest, httpResponse)
+                verificationResult.user
+            }
+
+            is VerificationLocalCredentialsResult.PendingActivation -> {
+                verificationResult.user
+            }
+
+            VerificationLocalCredentialsResult.InvalidCredentials -> {
+                throw UnauthorizedException("Invalid credentials")
+            }
         }
+    }
 
-        return user
+    fun activatePassword(
+        request: PasswordActivationRequest, httpRequest: HttpServletRequest, httpResponse: HttpServletResponse
+    ): UserDto {
+        val activationResult = userApi.activateWithNewPassword(
+            UserNewPasswordActivationDto(
+                email = request.email, temporaryPassword = request.temporaryPassword, newPassword = request.newPassword
+            )
+        )
+
+        return when (activationResult) {
+            is PasswordActivationResult.Activated -> {
+                establishSession(activationResult.user, httpRequest, httpResponse)
+                activationResult.user
+            }
+
+            PasswordActivationResult.InvalidCredentials -> {
+                throw UnauthorizedException("Invalid credentials")
+            }
+
+            PasswordActivationResult.SameAsTemporaryPassword -> {
+                throw BadRequestException("New password cannot be the same as the temporary password")
+            }
+        }
+    }
+
+    fun logout(httpRequest: HttpServletRequest, httpResponse: HttpServletResponse) {
+        SecurityContextLogoutHandler().logout(
+            httpRequest, httpResponse, SecurityContextHolder.getContext().authentication
+        )
+    }
+
+    fun changePassword(
+        request: ChangePasswordRequest, httpRequest: HttpServletRequest, httpResponse: HttpServletResponse
+    ) {
+        val currentUser = currentUserProvider.getCurrentUser()
+
+        val result = userApi.changePassword(
+            UserPasswordChangeDto(
+                userId = currentUser.id, currentPassword = request.currentPassword, newPassword = request.newPassword
+            )
+        )
+
+        when (result) {
+            PasswordChangeResult.Changed -> {
+                logout(httpRequest, httpResponse)
+                // TODO: Revoke all sessions for the user to ensure they are logged out from all devices
+            }
+
+            PasswordChangeResult.InvalidCurrentPassword -> {
+                throw UnauthorizedException("Current password is incorrect")
+            }
+
+            PasswordChangeResult.SameAsCurrentPassword -> {
+                throw BadRequestException("New password cannot be the same as the current password")
+            }
+
+            PasswordChangeResult.UserNotFound -> {
+                logout(httpRequest, httpResponse)
+                throw UnauthorizedException("User not found")
+            }
+
+            PasswordChangeResult.AccountDisabled,
+            PasswordChangeResult.PendingActivation -> {
+                logout(httpRequest, httpResponse)
+                throw UnauthorizedException("Unauthorized action")
+            }
+        }
     }
 
     private fun establishSession(user: UserDto, httpRequest: HttpServletRequest, httpResponse: HttpServletResponse) {
