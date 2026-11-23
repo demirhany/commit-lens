@@ -26,7 +26,7 @@ data class UserNewPasswordActivationDto(
     val newPassword: String,
     val temporaryPassword: String,
 ) {
-    override fun toString(): String = "UserNewPasswordActivationDto(email='$email', newPassword='********')"
+    override fun toString(): String = "UserNewPasswordActivationDto(email='$email', newPassword='********', temporaryPassword='********')"
 }
 
 data class UserPasswordChangeDto(
