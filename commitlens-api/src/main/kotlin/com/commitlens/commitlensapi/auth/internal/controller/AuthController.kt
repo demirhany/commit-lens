@@ -14,8 +14,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-// TODO: Update requests and response types of the endpoints to return appropriate data instead of Unit
-
 @RestController
 @RequestMapping("/api/auth")
 class AuthController(
