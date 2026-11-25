@@ -21,13 +21,16 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler
 import org.springframework.security.web.context.SecurityContextRepository
+import org.springframework.session.FindByIndexNameSessionRepository
+import org.springframework.session.Session
 import org.springframework.stereotype.Service
 
 @Service
 class AuthService(
     private val userApi: UserApi,
     private val securityContextRepository: SecurityContextRepository,
-    private val currentUserProvider: CurrentUserProvider
+    private val currentUserProvider: CurrentUserProvider,
+    private val sessionRepository: FindByIndexNameSessionRepository<out Session>
 ) {
     fun login(request: LoginRequest, httpRequest: HttpServletRequest, httpResponse: HttpServletResponse): UserDto {
         val verificationResult = userApi.verifyLocalCredentials(
@@ -97,7 +100,9 @@ class AuthService(
         when (result) {
             PasswordChangeResult.Changed -> {
                 logout(httpRequest, httpResponse)
-                // TODO: Revoke all sessions for the user to ensure they are logged out from all devices
+                sessionRepository.findByPrincipalName(currentUser.id.toString()).forEach { (sessionId, _) ->
+                    sessionRepository.deleteById(sessionId)
+                }
             }
 
             PasswordChangeResult.InvalidCurrentPassword -> {
@@ -113,8 +118,7 @@ class AuthService(
                 throw UnauthorizedException("User not found")
             }
 
-            PasswordChangeResult.AccountDisabled,
-            PasswordChangeResult.PendingActivation -> {
+            PasswordChangeResult.AccountDisabled, PasswordChangeResult.PendingActivation -> {
                 logout(httpRequest, httpResponse)
                 throw UnauthorizedException("Unauthorized action")
             }
