@@ -8,7 +8,7 @@ class SecurityProperties(
 ) {
     data class CorsProperties(
         val allowedOrigins: List<String> = listOf(),
-        val allowedMethods: List<String> = listOf("GET", "POST", "PUT", "DELETE", "OPTIONS"),
+        val allowedMethods: List<String> = listOf("GET", "POST", "PUT", "DELETE","PATCH", "OPTIONS"),
         val allowedHeaders: List<String> = listOf("Content-Type", "X-XSRF-TOKEN", "Authorization"),
         val allowCredentials: Boolean = true
     )
