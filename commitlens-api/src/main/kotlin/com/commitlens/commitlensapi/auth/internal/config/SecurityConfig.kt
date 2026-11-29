@@ -51,6 +51,7 @@ class SecurityConfig(
                     .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                     .csrfTokenRequestHandler(SpaCsrfTokenRequestHandler())
             }
+            .requestCache { it.disable() }
             .addFilterAfter(CsrfCookieFilter(), BasicAuthenticationFilter::class.java)
             .cors { it.configurationSource(corsConfigurationSource()) }
             .formLogin { it.disable() }
