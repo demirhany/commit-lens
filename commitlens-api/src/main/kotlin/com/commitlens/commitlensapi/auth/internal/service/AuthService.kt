@@ -1,6 +1,7 @@
 package com.commitlens.commitlensapi.auth.internal.service
 
 import com.commitlens.commitlensapi.auth.api.CurrentUserProvider
+import com.commitlens.commitlensapi.auth.api.UserAuthenticatedEvent
 import com.commitlens.commitlensapi.auth.internal.dto.ChangePasswordRequest
 import com.commitlens.commitlensapi.auth.internal.dto.LoginRequest
 import com.commitlens.commitlensapi.auth.internal.dto.PasswordActivationRequest
@@ -8,15 +9,10 @@ import com.commitlens.commitlensapi.auth.internal.security.UserPrincipal
 import com.commitlens.commitlensapi.core.exception.BadRequestException
 import com.commitlens.commitlensapi.core.exception.UnauthorizedException
 import com.commitlens.commitlensapi.user.api.UserApi
-import com.commitlens.commitlensapi.user.api.dto.PasswordActivationResult
-import com.commitlens.commitlensapi.user.api.dto.PasswordChangeResult
-import com.commitlens.commitlensapi.user.api.dto.UserDto
-import com.commitlens.commitlensapi.user.api.dto.UserLocalCredentialsDto
-import com.commitlens.commitlensapi.user.api.dto.UserNewPasswordActivationDto
-import com.commitlens.commitlensapi.user.api.dto.UserPasswordChangeDto
-import com.commitlens.commitlensapi.user.api.dto.VerificationLocalCredentialsResult
+import com.commitlens.commitlensapi.user.api.dto.*
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler
@@ -30,7 +26,8 @@ class AuthService(
     private val userApi: UserApi,
     private val securityContextRepository: SecurityContextRepository,
     private val currentUserProvider: CurrentUserProvider,
-    private val sessionRepository: FindByIndexNameSessionRepository<out Session>
+    private val sessionRepository: FindByIndexNameSessionRepository<out Session>,
+    private val eventPublisher: ApplicationEventPublisher
 ) {
     fun login(request: LoginRequest, httpRequest: HttpServletRequest, httpResponse: HttpServletResponse): UserDto {
         val verificationResult = userApi.verifyLocalCredentials(
@@ -42,7 +39,9 @@ class AuthService(
         return when (verificationResult) {
             is VerificationLocalCredentialsResult.Verified -> {
                 establishSession(verificationResult.user, httpRequest, httpResponse)
-                verificationResult.user
+                val event = UserAuthenticatedEvent(verificationResult.user.id)
+                eventPublisher.publishEvent(event)
+                verificationResult.user.copy(lastLoginAt = event.loginAt)
             }
 
             is VerificationLocalCredentialsResult.PendingActivation -> {
@@ -67,7 +66,9 @@ class AuthService(
         return when (activationResult) {
             is PasswordActivationResult.Activated -> {
                 establishSession(activationResult.user, httpRequest, httpResponse)
-                activationResult.user
+                val event = UserAuthenticatedEvent(activationResult.user.id)
+                eventPublisher.publishEvent(event)
+                activationResult.user.copy(lastLoginAt = event.loginAt)
             }
 
             PasswordActivationResult.InvalidCredentials -> {
