@@ -40,8 +40,6 @@ class DefaultUserApi(
 
         return when (user.status) {
             UserStatus.ACTIVE -> {
-                user.lastLoginAt = Instant.now()
-                userRepository.save(user)
                 VerificationLocalCredentialsResult.Verified(user.toDto())
             }
 
