@@ -22,7 +22,7 @@ class AuthController(
 
     @PostMapping("/login")
     fun login(
-        @RequestBody loginRequest: LoginRequest,
+        @Valid @RequestBody loginRequest: LoginRequest,
         httpRequest: HttpServletRequest,
         httpResponse: HttpServletResponse
     ): ApiResponse<UserDto> {
@@ -41,7 +41,7 @@ class AuthController(
 
     @PostMapping("/activate-password")
     fun activatePassword(
-        @RequestBody request: PasswordActivationRequest,
+        @Valid @RequestBody request: PasswordActivationRequest,
         httpRequest: HttpServletRequest,
         httpResponse: HttpServletResponse
     ): ApiResponse<UserDto> {
