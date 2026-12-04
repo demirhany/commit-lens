@@ -6,3 +6,6 @@
 !.env.template
 !.env.example
 !.env.sample
+
+/skills
+.awb
