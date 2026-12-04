@@ -8,6 +8,62 @@ export interface ApiResponse<T> {
   timestamp?: string | null;
 }
 
+// ─── Auth & User ──────────────────────────────────────────────────────────────
+export type UserRole = "ADMIN" | "MEMBER" | "VIEWER";
+
+export type UserStatus = "ACTIVE" | "PENDING" | "DISABLED";
+
+export interface UserDto {
+  id: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  status: UserStatus;
+  lastLoginAt?: string | null;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface PasswordActivationRequest {
+  email: string;
+  temporaryPassword: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface UserCreateRequest {
+  email: string;
+  displayName: string;
+  password: string;
+  role: UserRole;
+  status: Extract<UserStatus, "PENDING" | "ACTIVE">;
+}
+
+export interface UserUpdateRequest {
+  email?: string | null;
+  displayName?: string | null;
+}
+
+export interface UserPasswordResetRequest {
+  newPassword: string;
+}
+
+export interface UserStatusChangeRequest {
+  newStatus: Extract<UserStatus, "ACTIVE" | "DISABLED">;
+}
+
+export interface UserRoleChangeRequest {
+  newRole: UserRole;
+}
+
+
 // ─── Repository ───────────────────────────────────────────────────────────────
 export interface UnifiedRepo {
   id: string;
