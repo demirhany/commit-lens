@@ -1,0 +1,297 @@
+name: ${COMPOSE_PROJECT_NAME:-commitlens-prod}
+
+# ==============================================================================
+# CommitLens - Production Compose (Full Configuration & Documented)
+# ==============================================================================
+# Exposes EVERY configurable environment variable from `application.properties`
+# with documentation covering purpose, default value, and when to customize it.
+#
+# For a minimal plug-and-play setup, use `docker-compose.prod.yml` instead.
+#
+# IMPORTANT: session cookies are `Secure` by default, so serve the frontend over HTTPS
+# (TLS reverse proxy). For plain-HTTP deployments on non-localhost hosts, set
+# SERVER_SERVLET_SESSION_COOKIE_SECURE=false in `.env`.
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # Not exposed to the host; accessible only over the internal Docker network.
+    environment:
+      # Database superuser / application role name. Default: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      # Database password (REQUIRED). Always set a strong unique password in `.env`.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      # Database name created on first initialization. Default: commitlens
+      POSTGRES_DB: ${POSTGRES_DB:-commitlens}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-commitlens}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8.10.1-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    # Not exposed to the host; accessible only over the internal Docker network.
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: ${COMMITLENS_API_IMAGE:-ghcr.io/demirhany/commit-lens/backend:latest}
+    restart: unless-stopped
+    # Not exposed to the host; frontend proxies /api/* requests over the internal Docker network.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # ------------------------------------------------------------------------
+      # Reverse Proxy
+      # ------------------------------------------------------------------------
+      # Strategy for honoring X-Forwarded-* headers from a reverse proxy (Nginx, Traefik, ALB, Cloudflare).
+      # Default: framework. Options: framework | native | none.
+      # Keep `framework` behind a reverse proxy so HTTPS detection and secure cookies work accurately.
+      # Set `none` only if the API is directly exposed without any trusted proxy.
+      SERVER_FORWARD_HEADERS_STRATEGY: ${SERVER_FORWARD_HEADERS_STRATEGY:-framework}
+
+      # ------------------------------------------------------------------------
+      # Database (PostgreSQL & JPA)
+      # ------------------------------------------------------------------------
+      # JDBC connection URL for PostgreSQL.
+      # Default: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-commitlens}.
+      # Change when pointing to an external/managed PostgreSQL instance (e.g. RDS, Cloud SQL).
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/${POSTGRES_DB:-commitlens}}
+
+      # PostgreSQL username used by the API.
+      # Default: ${POSTGRES_USER:-postgres}. Override when using a dedicated DB user or external DB.
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-${POSTGRES_USER:-postgres}}
+
+      # PostgreSQL password used by the API (REQUIRED).
+      # Default: ${POSTGRES_PASSWORD}. Override if the API uses a separate external DB password.
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}
+
+      # Hibernate schema DDL behavior at startup.
+      # Default: validate. Options: validate | none | update.
+      # Keep `validate` in production because Flyway owns schema migrations; never use `create` or `create-drop`.
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-validate}
+
+      # ------------------------------------------------------------------------
+      # Flyway Database Migrations
+      # ------------------------------------------------------------------------
+      # Enables automatic Flyway SQL migrations on application startup.
+      # Default: true. Set `false` only if migrations are executed by a separate CI/CD job.
+      SPRING_FLYWAY_ENABLED: ${SPRING_FLYWAY_ENABLED:-true}
+
+      # Automatically baselines an existing non-empty schema without a flyway_schema_history table.
+      # Default: true. Helpful when upgrading an existing pre-Flyway database.
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: ${SPRING_FLYWAY_BASELINE_ON_MIGRATE:-true}
+
+      # Version tag assigned when baselining an existing schema.
+      # Default: 1. Change only if migrating from a custom baseline version.
+      SPRING_FLYWAY_BASELINE_VERSION: ${SPRING_FLYWAY_BASELINE_VERSION:-1}
+
+      # Location(s) where Flyway scans for migration scripts.
+      # Default: classpath:db/migration. Change only if mounting external custom migrations.
+      SPRING_FLYWAY_LOCATIONS: ${SPRING_FLYWAY_LOCATIONS:-classpath:db/migration}
+
+      # ------------------------------------------------------------------------
+      # Cache & Redis
+      # ------------------------------------------------------------------------
+      # Spring Cache backend provider.
+      # Default: redis. Options: redis | none.
+      # Set `none` only for temporary troubleshooting when bypassing API response caching.
+      SPRING_CACHE_TYPE: ${SPRING_CACHE_TYPE:-redis}
+
+      # Redis server hostname (used for both Spring Cache and Spring Session).
+      # Default: redis (Docker Compose service name). Change when using an external Redis service.
+      SPRING_DATA_REDIS_HOST: ${SPRING_DATA_REDIS_HOST:-redis}
+
+      # Redis server TCP port.
+      # Default: 6379. Change only if your Redis instance listens on a non-standard port.
+      SPRING_DATA_REDIS_PORT: ${SPRING_DATA_REDIS_PORT:-6379}
+
+      # Redis authentication password.
+      # Default: empty (no password). Set this when connecting to a password-protected or managed Redis.
+      SPRING_DATA_REDIS_PASSWORD: ${SPRING_DATA_REDIS_PASSWORD:-}
+
+      # ------------------------------------------------------------------------
+      # Spring Session (Redis-backed)
+      # ------------------------------------------------------------------------
+      # Redis key prefix namespace for user sessions.
+      # Default: commitlens:session. Change if multiple CommitLens environments share one Redis instance.
+      SPRING_SESSION_DATA_REDIS_NAMESPACE: ${SPRING_SESSION_DATA_REDIS_NAMESPACE:-commitlens:session}
+
+      # Spring Session Redis repository type.
+      # Default: indexed. Required (`indexed`) so admin user-session invalidation by principal works.
+      SPRING_SESSION_DATA_REDIS_REPOSITORY_TYPE: ${SPRING_SESSION_DATA_REDIS_REPOSITORY_TYPE:-indexed}
+
+      # Controls when session changes are flushed to Redis.
+      # Default: on_set_attribute. Options: on_set_attribute | on_save | always.
+      SPRING_SESSION_DATA_REDIS_SAVE_MODE: ${SPRING_SESSION_DATA_REDIS_SAVE_MODE:-on_set_attribute}
+
+      # ------------------------------------------------------------------------
+      # Session Cookie Settings
+      # ------------------------------------------------------------------------
+      # Name of the HTTP session cookie sent to browsers.
+      # Default: COMMITLENS_SESSION. Change if avoiding collisions with other apps on the same domain.
+      SERVER_SERVLET_SESSION_COOKIE_NAME: ${SERVER_SERVLET_SESSION_COOKIE_NAME:-COMMITLENS_SESSION}
+
+      # Idle session expiration timeout (server-side, stored in Redis).
+      # Default: 14d (supports Spring duration syntax like 30m, 8h, 7d).
+      # Shorten for stricter security requirements.
+      SERVER_SERVLET_SESSION_TIMEOUT: ${SERVER_SERVLET_SESSION_TIMEOUT:-14d}
+
+      # Max-Age of the session cookie sent to the browser (persistent cookie lifetime).
+      # Default: 14d. Keep it equal to or shorter than SERVER_SERVLET_SESSION_TIMEOUT; set a shorter value
+      # to force periodic re-login even for active users.
+      SERVER_SERVLET_SESSION_COOKIE_MAX_AGE: ${SERVER_SERVLET_SESSION_COOKIE_MAX_AGE:-14d}
+
+      # Prevents client-side JavaScript from reading the session cookie (XSS protection).
+      # Default: true. Keep `true` in production.
+      SERVER_SERVLET_SESSION_COOKIE_HTTP_ONLY: ${SERVER_SERVLET_SESSION_COOKIE_HTTP_ONLY:-true}
+
+      # Restricts the session cookie to HTTPS connections only.
+      # Default: true.
+      # Keep `true` behind HTTPS/TLS. Set `false` ONLY if serving over plain HTTP on an internal network.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: ${SERVER_SERVLET_SESSION_COOKIE_SECURE:-true}
+
+      # Controls cross-site cookie transmission (CSRF protection).
+      # Default: lax. Options: lax | strict | none.
+      # Use `none` (requires COOKIE_SECURE=true) only if frontend and API are on different top-level domains.
+      SERVER_SERVLET_SESSION_COOKIE_SAME_SITE: ${SERVER_SERVLET_SESSION_COOKIE_SAME_SITE:-lax}
+
+      # ------------------------------------------------------------------------
+      # Security & CORS
+      # ------------------------------------------------------------------------
+      # Comma-separated list of allowed frontend origins for Spring Security CORS.
+      # REQUIRED (no default). Must match the browser's origin exactly (scheme + host [+ port]),
+      # e.g. https://commitlens.example.com; a mismatch makes login/POST requests fail with "Invalid CORS request".
+      SECURITY_CORS_ALLOWED_ORIGINS: ${SECURITY_CORS_ALLOWED_ORIGINS:?SECURITY_CORS_ALLOWED_ORIGINS must be set (e.g. https://commitlens.example.com)}
+
+      # Comma-separated list of allowed HTTP methods for CORS preflight requests.
+      # Default: GET,POST,PUT,DELETE,PATCH,OPTIONS. Rarely needs changing.
+      SECURITY_CORS_ALLOWED_METHODS: ${SECURITY_CORS_ALLOWED_METHODS:-GET,POST,PUT,DELETE,PATCH,OPTIONS}
+
+      # Comma-separated list of allowed request headers for CORS.
+      # Default: Content-Type,X-XSRF-TOKEN,Authorization. Extend only if custom client headers are added.
+      SECURITY_CORS_ALLOWED_HEADERS: ${SECURITY_CORS_ALLOWED_HEADERS:-Content-Type,X-XSRF-TOKEN,Authorization}
+
+      # Allows browsers to include cookies/credentials in cross-origin requests.
+      # Default: true. Must remain `true` for cookie-based session authentication and CSRF tokens.
+      SECURITY_CORS_ALLOW_CREDENTIALS: ${SECURITY_CORS_ALLOW_CREDENTIALS:-true}
+
+      # Comma-separated allowed origins for Spring MVC WebConfig CORS.
+      # Default: inherits SECURITY_CORS_ALLOWED_ORIGINS.
+      # Keep aligned with SECURITY_CORS_ALLOWED_ORIGINS unless you have a specific MVC-only override.
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-${SECURITY_CORS_ALLOWED_ORIGINS}}
+
+      # ------------------------------------------------------------------------
+      # Password Hashing (PasswordEncoder)
+      # ------------------------------------------------------------------------
+      # Default password hashing algorithm for newly created/updated passwords.
+      # Default: bcrypt. Options: bcrypt | argon2.
+      # Existing hashes remain verifiable via DelegatingPasswordEncoder when switching algorithms.
+      PASSWORD_ENCODER_TYPE: ${PASSWORD_ENCODER_TYPE:-bcrypt}
+
+      # BCrypt work factor (log rounds). Valid range: 4..31.
+      # Default: 12. Increase to 13-14 for stronger hashing if CPU budget allows.
+      PASSWORD_ENCODER_BCRYPT_STRENGTH: ${PASSWORD_ENCODER_BCRYPT_STRENGTH:-12}
+
+      # Argon2 salt length in bytes (used when PASSWORD_ENCODER_TYPE=argon2). Minimum: 8.
+      # Default: 16.
+      PASSWORD_ENCODER_ARGON2_SALT_LENGTH: ${PASSWORD_ENCODER_ARGON2_SALT_LENGTH:-16}
+
+      # Argon2 output hash length in bytes (used when PASSWORD_ENCODER_TYPE=argon2). Minimum: 4.
+      # Default: 32.
+      PASSWORD_ENCODER_ARGON2_HASH_LENGTH: ${PASSWORD_ENCODER_ARGON2_HASH_LENGTH:-32}
+
+      # Argon2 memory cost in kilobytes (used when PASSWORD_ENCODER_TYPE=argon2). Minimum: 8 * parallelism.
+      # Default: 16384 (16 MB). Increase (e.g. 65536 = 64 MB) on servers with ample RAM.
+      PASSWORD_ENCODER_ARGON2_MEMORY: ${PASSWORD_ENCODER_ARGON2_MEMORY:-16384}
+
+      # Argon2 iteration count (used when PASSWORD_ENCODER_TYPE=argon2). Minimum: 1.
+      # Default: 2. Increase for higher brute-force resistance at the cost of login latency.
+      PASSWORD_ENCODER_ARGON2_ITERATIONS: ${PASSWORD_ENCODER_ARGON2_ITERATIONS:-2}
+
+      # Argon2 parallelism / thread count (used when PASSWORD_ENCODER_TYPE=argon2). Minimum: 1.
+      # Default: 1.
+      PASSWORD_ENCODER_ARGON2_PARALLELISM: ${PASSWORD_ENCODER_ARGON2_PARALLELISM:-1}
+
+      # ------------------------------------------------------------------------
+      # Initial Admin Bootstrap
+      # ------------------------------------------------------------------------
+      # Email address of the initial ADMIN account created on first startup.
+      # Default: empty (bootstrap skipped). Set both email and password on initial deployment;
+      # once created, subsequent restarts safely skip if the email already exists.
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+
+      # Plaintext initial password for the bootstrapped ADMIN account (hashed before storing).
+      # Default: empty. Remove or rotate after initial login if desired.
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+
+      # Display name for the bootstrapped ADMIN account.
+      # Default: System Admin.
+      ADMIN_BOOTSTRAP_DISPLAY_NAME: ${ADMIN_BOOTSTRAP_DISPLAY_NAME:-System Admin}
+
+      # ------------------------------------------------------------------------
+      # Third-Party Integrations (Optional)
+      # ------------------------------------------------------------------------
+      # GitHub REST API base URL.
+      # Default: https://api.github.com. Change for GitHub Enterprise Server (e.g. https://github.corp.com/api/v3).
+      GITHUB_BASE_URL: ${GITHUB_BASE_URL:-https://api.github.com}
+
+      # GitHub Personal Access Token (PAT) for accessing private repositories and higher rate limits.
+      # Default: empty. Required for private repos or heavy GitHub API usage.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
+      # Bitbucket REST API base URL.
+      # Default: https://api.bitbucket.org/2.0. Change only for custom Bitbucket gateways.
+      BITBUCKET_BASE_URL: ${BITBUCKET_BASE_URL:-https://api.bitbucket.org/2.0}
+
+      # Bitbucket API / App password token.
+      # Default: empty. Required when integrating with Bitbucket repositories.
+      BITBUCKET_TOKEN: ${BITBUCKET_TOKEN:-}
+
+      # Default Bitbucket workspace slug.
+      # Default: empty. Required when integrating with Bitbucket repositories.
+      BITBUCKET_WORKSPACE: ${BITBUCKET_WORKSPACE:-}
+
+      # Jira Cloud / Server base URL (e.g. https://your-org.atlassian.net).
+      # Default: empty. Required when enabling Jira issue & dev-status integration.
+      JIRA_BASE_URL: ${JIRA_BASE_URL:-}
+
+      # Jira account email used for Basic Auth alongside JIRA_TOKEN.
+      # Default: empty. Required when enabling Jira integration.
+      JIRA_EMAIL: ${JIRA_EMAIL:-}
+
+      # Jira API token.
+      # Default: empty. Required when enabling Jira integration.
+      JIRA_TOKEN: ${JIRA_TOKEN:-}
+
+  frontend:
+    image: ${COMMITLENS_FRONTEND_IMAGE:-ghcr.io/demirhany/commit-lens/frontend:latest}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - api
+    environment:
+      # The Next.js `/api/*` proxy target (http://api:8100) is baked into the image at build time;
+      # it cannot be changed through environment variables at runtime.
+      PORT: 3000
+      NODE_ENV: production
+
+volumes:
+  postgres_data:
+  redis_data:
