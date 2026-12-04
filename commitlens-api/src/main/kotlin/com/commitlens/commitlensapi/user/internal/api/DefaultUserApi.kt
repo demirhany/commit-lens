@@ -112,6 +112,15 @@ class DefaultUserApi(
         }
     }
 
+    /**
+     * Updates the user's last login timestamp without triggering JPA auditing (`updatedAt`)
+     * on the entity by executing the direct `@Modifying` update query.
+     */
+    @Transactional
+    override fun updateLastLoginAt(userId: UUID, loginAt: Instant) {
+        userRepository.updateLastLoginAt(userId, loginAt)
+    }
+
     private fun normalizeEmail(email: String): String = email.trim().lowercase()
 
     private fun User.toDto() = UserDto(

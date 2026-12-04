@@ -17,6 +17,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository
 import org.springframework.security.web.csrf.CsrfToken
+import org.springframework.security.web.csrf.CsrfTokenRepository
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler
@@ -38,17 +39,21 @@ class SecurityConfig(
 ) {
 
     @Bean
+    fun csrfTokenRepository(): CsrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse()
+
+    @Bean
     fun securityContextRepository(): SecurityContextRepository = HttpSessionSecurityContextRepository()
 
     @Bean
     fun securityFilterChain(
         http: HttpSecurity,
-        securityContextRepository: SecurityContextRepository
+        securityContextRepository: SecurityContextRepository,
+        csrfTokenRepository: CsrfTokenRepository
     ): SecurityFilterChain {
         http
             .csrf { csrf ->
                 csrf
-                    .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                    .csrfTokenRepository(csrfTokenRepository)
                     .csrfTokenRequestHandler(SpaCsrfTokenRequestHandler())
             }
             .requestCache { it.disable() }

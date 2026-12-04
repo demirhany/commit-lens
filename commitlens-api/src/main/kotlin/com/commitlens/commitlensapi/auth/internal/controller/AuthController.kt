@@ -9,6 +9,7 @@ import com.commitlens.commitlensapi.user.api.dto.UserDto
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -49,7 +50,7 @@ class AuthController(
         return ApiResponse.success(user)
     }
 
-    @PostMapping("change-password")
+    @PostMapping("/change-password")
     fun changePassword(
         @Valid @RequestBody changePasswordRequest: ChangePasswordRequest,
         httpRequest: HttpServletRequest,
@@ -57,5 +58,10 @@ class AuthController(
     ): ApiResponse<Unit> {
         authService.changePassword(changePasswordRequest, httpRequest, httpResponse)
         return ApiResponse.success("Password changed successfully")
+    }
+
+    @GetMapping("/csrf")
+    fun csrf(): ApiResponse<Unit> {
+        return ApiResponse.success("CSRF token initialized")
     }
 }

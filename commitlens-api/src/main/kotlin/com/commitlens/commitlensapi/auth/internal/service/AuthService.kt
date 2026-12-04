@@ -1,7 +1,6 @@
 package com.commitlens.commitlensapi.auth.internal.service
 
 import com.commitlens.commitlensapi.auth.api.CurrentUserProvider
-import com.commitlens.commitlensapi.auth.api.UserAuthenticatedEvent
 import com.commitlens.commitlensapi.auth.internal.dto.ChangePasswordRequest
 import com.commitlens.commitlensapi.auth.internal.dto.LoginRequest
 import com.commitlens.commitlensapi.auth.internal.dto.PasswordActivationRequest
@@ -12,22 +11,23 @@ import com.commitlens.commitlensapi.user.api.UserApi
 import com.commitlens.commitlensapi.user.api.dto.*
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler
 import org.springframework.security.web.context.SecurityContextRepository
+import org.springframework.security.web.csrf.CsrfTokenRepository
 import org.springframework.session.FindByIndexNameSessionRepository
 import org.springframework.session.Session
 import org.springframework.stereotype.Service
+import java.time.Instant
 
 @Service
 class AuthService(
     private val userApi: UserApi,
     private val securityContextRepository: SecurityContextRepository,
+    private val csrfTokenRepository: CsrfTokenRepository,
     private val currentUserProvider: CurrentUserProvider,
     private val sessionRepository: FindByIndexNameSessionRepository<out Session>,
-    private val eventPublisher: ApplicationEventPublisher
 ) {
     fun login(request: LoginRequest, httpRequest: HttpServletRequest, httpResponse: HttpServletResponse): UserDto {
         val verificationResult = userApi.verifyLocalCredentials(
@@ -39,9 +39,9 @@ class AuthService(
         return when (verificationResult) {
             is VerificationLocalCredentialsResult.Verified -> {
                 establishSession(verificationResult.user, httpRequest, httpResponse)
-                val event = UserAuthenticatedEvent(verificationResult.user.id)
-                eventPublisher.publishEvent(event)
-                verificationResult.user.copy(lastLoginAt = event.loginAt)
+                val loginAt = Instant.now()
+                userApi.updateLastLoginAt(verificationResult.user.id, loginAt)
+                verificationResult.user.copy(lastLoginAt = loginAt)
             }
 
             is VerificationLocalCredentialsResult.PendingActivation -> {
@@ -66,9 +66,9 @@ class AuthService(
         return when (activationResult) {
             is PasswordActivationResult.Activated -> {
                 establishSession(activationResult.user, httpRequest, httpResponse)
-                val event = UserAuthenticatedEvent(activationResult.user.id)
-                eventPublisher.publishEvent(event)
-                activationResult.user.copy(lastLoginAt = event.loginAt)
+                val loginAt = Instant.now()
+                userApi.updateLastLoginAt(activationResult.user.id, loginAt)
+                activationResult.user.copy(lastLoginAt = loginAt)
             }
 
             PasswordActivationResult.InvalidCredentials -> {
@@ -85,6 +85,7 @@ class AuthService(
         SecurityContextLogoutHandler().logout(
             httpRequest, httpResponse, SecurityContextHolder.getContext().authentication
         )
+        csrfTokenRepository.saveToken(null, httpRequest, httpResponse) // Clear CSRF token on logout
     }
 
     fun changePassword(
@@ -137,5 +138,8 @@ class AuthService(
 
         SecurityContextHolder.setContext(context)
         securityContextRepository.saveContext(context, httpRequest, httpResponse)
+
+        val newCsrfToken = csrfTokenRepository.generateToken(httpRequest)
+        csrfTokenRepository.saveToken(newCsrfToken, httpRequest, httpResponse)
     }
 }
