@@ -8,18 +8,115 @@ import type {
 } from "./types";
 import { DEFAULT_PROFILE } from "./types";
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8100";
+const BASE_URL = "";
+
+const CSRF_COOKIE_NAME = "XSRF-TOKEN";
+const CSRF_HEADER_NAME = "X-XSRF-TOKEN";
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export type UnauthorizedHandler = (message?: string | null) => void;
+
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/**
+ * Registers a global handler invoked when any authenticated API call returns 401
+ * (e.g. admin-revoked Redis session or expired session).
+ * Returns an unregister function for cleanup.
+ */
+export function registerUnauthorizedHandler(
+  handler: UnauthorizedHandler
+): () => void {
+  unauthorizedHandler = handler;
+  return () => {
+    if (unauthorizedHandler === handler) {
+      unauthorizedHandler = null;
+    }
+  };
+}
+
+let inFlightCsrfRefresh: Promise<void> | null = null;
+
+/** Reads a non-HttpOnly cookie value by name from document.cookie. */
+export function getCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(";");
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      const raw = trimmed.slice(prefix.length);
+      if (!raw) return null;
+      try {
+        return decodeURIComponent(raw) || null;
+      } catch {
+        return raw || null;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads the current XSRF-TOKEN cookie directly from document.cookie (never cached).
+ * If absent (e.g. after logout or password change), calls GET /api/auth/csrf with
+ * credentials: "include" to initialize a fresh cookie, then re-reads document.cookie.
+ */
+async function ensureCsrfToken(): Promise<string | null> {
+  const existing = getCookie(CSRF_COOKIE_NAME);
+  if (existing) return existing;
+  if (typeof document === "undefined") return null;
+
+  if (!inFlightCsrfRefresh) {
+    inFlightCsrfRefresh = (async () => {
+      try {
+        await fetch(`${BASE_URL}/api/auth/csrf`, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+      } catch {
+        // Ignore network errors here; the actual request will surface the error
+      } finally {
+        inFlightCsrfRefresh = null;
+      }
+    })();
+  }
+
+  await inFlightCsrfRefresh;
+  return getCookie(CSRF_COOKIE_NAME);
+}
+
+export interface ApiFetchOptions {
+  method?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** Set true for endpoints where 401 is handled locally (e.g. /login, /me) */
+  skipUnauthorizedHandler?: boolean;
+}
 
 // ─── Generic fetch wrapper ────────────────────────────────────────────────────
 export async function apiFetch<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {}
+  init: ApiFetchOptions = {}
 ): Promise<ApiResponse<T>> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init.headers ?? {}),
+  };
+
+  if (MUTATING_METHODS.has(method)) {
+    const csrfToken = await ensureCsrfToken();
+    if (csrfToken) {
+      headers[CSRF_HEADER_NAME] = csrfToken;
+    }
+  }
+
   const res = await fetch(`${BASE_URL}${path}`, {
-    method: init.method ?? "GET",
+    method,
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    headers: { "Content-Type": "application/json" },
+    headers,
+    credentials: "include",
     // Next.js App Router: opt-out of static caching for dynamic data
     cache: "no-store",
   });
@@ -49,6 +146,22 @@ export async function apiFetch<T>(
       status: res.status,
       message: body.message ?? `Request failed with status ${res.status}`,
     };
+  }
+
+  // Global 401 session revocation interceptor (excluding /login and /me)
+  const isExcludedPath =
+    path === "/api/auth/login" ||
+    path.startsWith("/api/auth/login?") ||
+    path === "/api/user/me" ||
+    path.startsWith("/api/user/me?");
+
+  if (
+    res.status === 401 &&
+    !init.skipUnauthorizedHandler &&
+    !isExcludedPath &&
+    unauthorizedHandler
+  ) {
+    unauthorizedHandler(body.message);
   }
 
   return body;

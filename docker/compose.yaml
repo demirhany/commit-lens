@@ -1,4 +1,4 @@
-name: commitlens
+name: commitlens-local
 
 include:
   - infra/compose.yaml

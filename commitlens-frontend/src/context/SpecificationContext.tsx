@@ -11,6 +11,7 @@ import React, {
 import { getSpecifications } from "@/lib/specificationApi";
 import { formatApiError } from "@/lib/utils";
 import { DEFAULT_PROFILE, type SpecificationResponse } from "@/lib/types";
+import { useAuth } from "@/context/AuthContext";
 
 const STORAGE_KEY = "commitlens-selected-profile";
 
@@ -26,8 +27,9 @@ export interface SpecificationContextType {
 const SpecificationContext = createContext<SpecificationContextType | undefined>(undefined);
 
 export function SpecificationProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [specifications, setSpecifications] = useState<SpecificationResponse[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedProfile, setSelectedProfileState] = useState<string>(() => {
     if (typeof window !== "undefined") {
@@ -54,6 +56,13 @@ export function SpecificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refetch = useCallback(async () => {
+    if (!isAuthenticated) {
+      setSpecifications([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
@@ -68,11 +77,18 @@ export function SpecificationProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    void refetch();
-  }, [refetch]);
+    if (authLoading) return;
+    if (isAuthenticated) {
+      void refetch();
+    } else {
+      setSpecifications([]);
+      setError(null);
+      setLoading(false);
+    }
+  }, [authLoading, isAuthenticated, refetch]);
 
   const setSelectedProfile = useCallback((profileName: string) => {
     const next = profileName?.trim() || DEFAULT_PROFILE;

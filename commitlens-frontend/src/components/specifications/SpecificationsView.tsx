@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ToastContainer, toast } from "@/components/ui/Toast";
+import { toast } from "@/components/ui/Toast";
 import { SpecificationCard } from "@/components/specifications/SpecificationCard";
 import { SpecificationFormModal } from "@/components/specifications/SpecificationFormModal";
 import { useSpecifications } from "@/hooks/useSpecifications";
@@ -138,8 +138,6 @@ export function SpecificationsView() {
           </Button>
         </div>
       </Modal>
-
-      <ToastContainer />
     </div>
   );
 }

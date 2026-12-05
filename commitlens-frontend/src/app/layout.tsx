@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { AuthProvider } from "@/context/AuthContext";
 import { SpecificationProvider } from "@/context/SpecificationContext";
+import { ToastContainer } from "@/components/ui/Toast";
 
 export const metadata: Metadata = {
   title: {
@@ -22,7 +24,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body className="h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
         <ThemeProvider>
-          <SpecificationProvider>{children}</SpecificationProvider>
+          <AuthProvider>
+            <SpecificationProvider>{children}</SpecificationProvider>
+            <ToastContainer />
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

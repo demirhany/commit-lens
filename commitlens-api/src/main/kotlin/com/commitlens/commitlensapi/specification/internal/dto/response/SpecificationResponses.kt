@@ -14,13 +14,13 @@ data class SpecificationResponse(
     companion object {
         fun fromEntity(entity: CommitSpecification): SpecificationResponse {
             return SpecificationResponse(
-                id = entity.id,
+                id = entity.id!!,
                 profileName = entity.profileName,
                 description = entity.description,
-                types = entity.types.map { type -> SpecificationTypeResponse(type.id, type.name, type.description) },
+                types = entity.types.map { type -> SpecificationTypeResponse(type.id!!, type.name, type.description) },
                 scopes = entity.scopes.map { scope ->
                     SpecificationScopeResponse(
-                        scope.id, scope.name, scope.description
+                        scope.id!!, scope.name, scope.description
                     )
                 },
                 scopePolicy = entity.scopePolicy

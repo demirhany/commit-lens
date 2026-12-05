@@ -18,7 +18,7 @@ class CommitSpecification(
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long = 0,
+    var id: Long? = null,
 
     @Column(nullable = false, length = 50, unique = true)
     var profileName: String,

@@ -233,7 +233,12 @@ class SpecificationServiceTest {
             every { repository.flush() } returns Unit
 
             val capturedSpec = slot<CommitSpecification>()
-            every { repository.save(capture(capturedSpec)) } answers { capturedSpec.captured }
+            every { repository.save(capture(capturedSpec)) } answers {
+                capturedSpec.captured.apply {
+                    types.forEachIndexed { index, type -> if (type.id == null) type.id = index + 1L }
+                    scopes.forEachIndexed { index, scope -> if (scope.id == null) scope.id = index + 1L }
+                }
+            }
 
             val response = service.updateSpecification(10L, request)
 
@@ -263,7 +268,12 @@ class SpecificationServiceTest {
 
             every { repository.findById(10L) } returns Optional.of(existing)
             every { repository.flush() } returns Unit
-            every { repository.save(any()) } answers { firstArg() }
+            every { repository.save(any()) } answers {
+                firstArg<CommitSpecification>().apply {
+                    types.forEachIndexed { index, type -> if (type.id == null) type.id = index + 1L }
+                    scopes.forEachIndexed { index, scope -> if (scope.id == null) scope.id = index + 1L }
+                }
+            }
 
             val response = service.updateSpecification(10L, request)
 

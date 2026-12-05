@@ -1,5 +1,5 @@
 # Build Stage
-FROM eclipse-temurin:21.0.1_12-jdk-alpine AS builder
+FROM eclipse-temurin:21.0.13.1_2-jdk-noble AS builder
 WORKDIR /app
 
 # Copy maven wrapper and pom.xml
@@ -16,11 +16,11 @@ COPY src src
 RUN ./mvnw clean package -DskipTests -Dcheckstyle.skip=true
 
 # Run Stage
-FROM eclipse-temurin:21.0.1_12-jre-alpine
+FROM eclipse-temurin:21.0.13.1_2-jre-noble
 WORKDIR /app
 
 # Create non-root user
-RUN adduser -D -u 1001 commitlens
+RUN useradd --system --uid 1001 --no-create-home commitlens
 
 # Copy built JAR
 COPY --from=builder /app/target/*.jar app.jar
@@ -30,4 +30,4 @@ ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Djava.securit
 USER commitlens
 
 EXPOSE 8100
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

@@ -6,7 +6,7 @@ import { RepoList } from "@/components/workspace/RepoList";
 import { CommitList } from "@/components/workspace/CommitList";
 import { CommitDetailModal } from "@/components/workspace/CommitDetailModal";
 import { JiraIssueHeader } from "@/components/workspace/JiraIssueHeader";
-import { ToastContainer, toast } from "@/components/ui/Toast";
+import { toast } from "@/components/ui/Toast";
 import { useSpecifications } from "@/hooks/useSpecifications";
 import { useRepos } from "@/hooks/useRepos";
 import { useCommitSearch } from "@/hooks/useCommitSearch";
@@ -235,9 +235,6 @@ export function WorkspaceView({ searchMode }: { searchMode: SearchMode }) {
           onClose={handleModalClose}
         />
       )}
-
-      {/* Toast notifications */}
-      <ToastContainer />
     </div>
   );
 }
